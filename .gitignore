@@ -18,3 +18,5 @@ dist
 /.settings
 .bsp/*
 debug.log
+/*.sbt.lock
+/trivy-scan/

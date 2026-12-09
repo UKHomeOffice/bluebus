@@ -7,12 +7,14 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import java.util.Base64
 
-/** Shared Access Signature (SAS) to authenticate Service Bus clients, generated from the
-  * HMAC-SHA256 of a resource string, consisting of the URI of the resource that is accessed
-  * and an expiry timestamp, with the cryptographic key */
+/**
+ * Shared Access Signature (SAS) to authenticate Service Bus clients, generated from the
+ * HMAC-SHA256 of a resource string, consisting of the URI of the resource that is accessed
+ * and an expiry timestamp, with the cryptographic key
+ */
 object SASAuthFactory {
 
-  def createToken(targetUri: String, key: String, value: String, timeout: Duration) = {
+  def createToken(targetUri: String, key: String, value: String, timeout: Duration): String = {
     val calculateHmac = (data: String) => {
       val key = new SecretKeySpec(value.getBytes(), "HmacSHA256")
       val mac = Mac.getInstance(key.getAlgorithm)
