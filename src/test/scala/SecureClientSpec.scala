@@ -10,12 +10,13 @@ class SecureClientSpec extends AnyWordSpec with Matchers {
 
   "when the client is configured with a secure endpoint, it" ignore {
     "return the expected endpoint" in {
-      implicit val system = ActorSystem("test")
+      implicit val system: ActorSystem = ActorSystem("test")
       val config = SBusConfig(
         rootUri = new URL(s"https://localhost:443"),
         queueName = "queueName",
         sasKeyName = "RootManageSharedAccessKey",
-        sasKey = "sasKey")
+        sasKey = "sasKey"
+      )
       val subject = new ServiceBusClient(config)
 
       subject.peek

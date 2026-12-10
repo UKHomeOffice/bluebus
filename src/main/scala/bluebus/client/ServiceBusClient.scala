@@ -3,7 +3,7 @@ package bluebus.client
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.headers.RawHeader
-import org.apache.pekko.http.scaladsl.model.{HttpHeader, HttpMethods, HttpRequest, HttpResponse}
+import org.apache.pekko.http.scaladsl.model.{ HttpHeader, HttpMethods, HttpRequest, HttpResponse }
 import bluebus.configuration.SBusConfig
 
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -20,7 +20,11 @@ class ServiceBusClient(config: SBusConfig)(implicit system: ActorSystem) {
     readHeadersRaw.map { case (k, v) => RawHeader(k, v) }.toSeq
 
   def peek: Future[String] = filter200(
-    Http().singleRequest(HttpRequest(uri = s"${config.endpoint}/head", method = HttpMethods.POST, headers = readHeadersRaw))
+    Http().singleRequest(HttpRequest(
+      uri = s"${config.endpoint}/head",
+      method = HttpMethods.POST,
+      headers = readHeadersRaw
+    ))
   )
 
   private def filter200(eventualResponse: Future[HttpResponse]): Future[String] = {
@@ -42,6 +46,10 @@ class ServiceBusClient(config: SBusConfig)(implicit system: ActorSystem) {
 
   def receive: Future[String] = filter200(
     Http()
-      .singleRequest(HttpRequest(uri = s"${config.endpoint}/head", method = HttpMethods.DELETE, headers = readHeadersRaw))
+      .singleRequest(HttpRequest(
+        uri = s"${config.endpoint}/head",
+        method = HttpMethods.DELETE,
+        headers = readHeadersRaw
+      ))
   )
 }

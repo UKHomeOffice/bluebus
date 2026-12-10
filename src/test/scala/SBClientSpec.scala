@@ -11,13 +11,13 @@ import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatest.BeforeAndAfterAll
 
-import scala.concurrent.{ExecutionContext, ExecutionContextExecutor}
+import scala.concurrent.{ ExecutionContext, ExecutionContextExecutor }
 import scala.concurrent.duration._
 
 class SBClientSpec extends AnyWordSpec with Matchers with ScalaFutures with BeforeAndAfterAll {
   implicit val ec: ExecutionContextExecutor = ExecutionContext.fromExecutor(Executors.newFixedThreadPool(10))
-  var testSubject: Option[ServiceBusClient] = None
-  var actorSystem: ActorSystem = null
+  val actorSystem: ActorSystem = ActorSystem("test")
+  lazy val testSubject: ServiceBusClient = initializeClient(actorSystem)
 
   /*
       200	Message successfully deleted.
@@ -29,8 +29,7 @@ class SBClientSpec extends AnyWordSpec with Matchers with ScalaFutures with Befo
 
   "when queue is read, the client" should {
     "receive the next message" in {
-      testSubject.isDefined shouldBe true
-      val subject = testSubject.get
+      val subject = testSubject
       val waiter = new Waiter
       val payload = """{"key":"value}"""
       resetJadler()
@@ -57,12 +56,23 @@ class SBClientSpec extends AnyWordSpec with Matchers with ScalaFutures with Befo
 
       waiter.await(timeout(2.seconds), dismissals(1))
     }
+
+    "fail when the service rejects the request" in {
+      resetJadler()
+      onRequest()
+        .havingMethodEqualTo("DELETE")
+        .havingPathEqualTo("/queueName/messages/head")
+        .respond().withBody("unauthorized").withStatus(401)
+
+      whenReady(testSubject.receive.failed, timeout(2.seconds)) { error =>
+        error.getMessage should include("401")
+      }
+    }
   }
 
   "when queue is peeked, the client" should {
     "receive the next message" in {
-      testSubject.isDefined shouldBe true
-      val subject = testSubject.get
+      val subject = testSubject
       val waiter = new Waiter
       val payload = """{"key":"value}"""
       resetJadler()
@@ -81,6 +91,18 @@ class SBClientSpec extends AnyWordSpec with Matchers with ScalaFutures with Befo
 
       waiter.await(timeout(2.seconds), dismissals(1))
     }
+
+    "fail when the service rejects the request" in {
+      resetJadler()
+      onRequest()
+        .havingMethodEqualTo("POST")
+        .havingPathEqualTo("/queueName/messages/head")
+        .respond().withBody("not found").withStatus(404)
+
+      whenReady(testSubject.peek.failed, timeout(2.seconds)) { error =>
+        error.getMessage should include("404")
+      }
+    }
   }
 
   def brokerProperties = """{
@@ -94,23 +116,21 @@ class SBClientSpec extends AnyWordSpec with Matchers with ScalaFutures with Befo
           "TimeToLive" : 1209600
         }"""
 
-  def initializeClient(actorSystem: ActorSystem): Option[ServiceBusClient] = {
+  def initializeClient(actorSystem: ActorSystem): ServiceBusClient = {
     val config = SBusConfig(
-      rootUri=new URL(s"http://localhost:$port"),
-      queueName="queueName",
-      sasKeyName="RootManageSharedAccessKey",
-      sasKey="sasKey")
-    Some(new ServiceBusClient(config)(actorSystem))
+      rootUri = new URL(s"http://localhost:$port"),
+      queueName = "queueName",
+      sasKeyName = "RootManageSharedAccessKey",
+      sasKey = "sasKey"
+    )
+    new ServiceBusClient(config)(actorSystem)
   }
 
   override def beforeAll: Unit = {
     initJadler()
-    actorSystem = ActorSystem("test")
-    testSubject = initializeClient(actorSystem)
   }
 
   override def afterAll: Unit = {
-    testSubject = None
     closeJadler()
     actorSystem.terminate()
   }

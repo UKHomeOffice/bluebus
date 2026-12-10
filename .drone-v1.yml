@@ -11,7 +11,7 @@ steps:
 
   - name: test
     pull: if-not-exists
-    image: quay.io/ukhomeofficedigital/scala-sbt-nodejs:v1.4.0-debian12-jdk17-node20
+    image: quay.io/ukhomeofficedigital/scala-sbt-nodejs:v2.0.0-debian12-jdk17-node22.23.5
     commands:
       - /root/entrypoint.sh
       - sbt test
@@ -27,7 +27,7 @@ steps:
 
   - name: publish
     pull: if-not-exists
-    image: quay.io/ukhomeofficedigital/scala-sbt-nodejs:v1.4.0-debian12-jdk17-node20
+    image: quay.io/ukhomeofficedigital/scala-sbt-nodejs:v2.0.0-debian12-jdk17-node22.23.5
     commands:
       - /root/entrypoint.sh
       - sbt publish
@@ -45,11 +45,10 @@ steps:
 
   - name: analysis
     pull: if-not-exists
-    image: quay.io/ukhomeofficedigital/scala-sbt-nodejs:v1.4.0-debian12-jdk17-node20
+    image: quay.io/ukhomeofficedigital/scala-sbt-nodejs:v2.0.0-debian12-jdk17-node22.23.5
     commands:
       - /root/entrypoint.sh
-      - sbt -ivy ./.ivy2 dependencyCheck
-      - sbt scalastyle | true
+      - bash ./run_tests.sh
       - sbt scapegoat | true
     environment:
       ARTIFACTORY_PASSWORD:
@@ -62,9 +61,44 @@ steps:
     depends_on:
       - publish
 
+  - name: generate-sbt-lock
+    pull: if-not-exists
+    image: quay.io/ukhomeofficedigital/scala-sbt-nodejs:v2.0.0-debian12-jdk17-node22.23.5
+    commands:
+      - /root/entrypoint.sh
+      - sbt dependencyLockWrite
+      - mkdir -p trivy-scan
+      - cp build.sbt.lock trivy-scan/
+    environment:
+      ARTIFACTORY_PASSWORD:
+        from_secret: ARTIFACTORY_PASSWORD
+      ARTIFACTORY_USERNAME: drt-artifactory-robot
+    when:
+      event:
+        - push
+    depends_on:
+      - analysis
+
+  - name: trivy-scan
+    pull: always
+    image: 340268328991.dkr.ecr.eu-west-2.amazonaws.com/acp/trivy/client:latest
+    resources:
+      limits:
+        cpu: 1000
+        memory: 1024Mi
+    commands:
+      - trivy fs --scanners vuln trivy-scan
+    environment:
+      TRIVY_CACHE_DIR: /tmp/trivy-cache
+    when:
+      event:
+        - push
+    depends_on:
+      - generate-sbt-lock
+
   - name: sonar-scanner
     pull: if-not-exists
-    image: quay.io/ukhomeofficedigital/sonar-scanner:v4.6
+    image: quay.io/ukhomeofficedigital/sonar-scanner:v7.3
     commands:
       - sonar-scanner -Dsonar.projectVersion=B${DRONE_BUILD_NUMBER}
     environment:
